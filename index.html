@@ -118,6 +118,11 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:.7}
 .art:first-of-type{border-top:0;padding-top:0}
 .art .d{grid-column:1/-1}
 .art-n{grid-column:1/-1;font:600 13px var(--font-display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.jours{display:flex;flex-direction:column;gap:12px}
+.jour{display:flex;flex-direction:column;gap:10px;padding-top:12px;border-top:1px dashed var(--line-strong)}
+.jour:first-child{border-top:0;padding-top:0}
+.jour-h{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:28px}
+.jdur{margin:0;font-size:14px}.jdur:empty{display:none}.jdur b{font-weight:600}
 
 .sig-view,.sig-edit{display:flex;flex-direction:column;gap:8px}
 .sig-view .paper{position:relative;background:#fff;border:1px solid var(--line-strong);border-radius:4px;height:170px;overflow:hidden}
@@ -225,14 +230,12 @@ ul.h-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;
     </div></section>
 
     <section class="sec"><h2>Prestation du technicien</h2><div class="sec-b">
-      <div class="grid">
-        <div class="fld span2"><label for="date">Date</label><input id="date" data-bind="date" type="date"></div>
-        <div class="fld"><div class="lblrow"><label for="arrivee" class="req">Arrivée</label><button class="now" type="button" data-now="arrivee">Maintenant</button></div><input id="arrivee" data-bind="arrivee" type="time"></div>
-        <div class="fld"><div class="lblrow"><label for="depart" class="req">Départ</label><button class="now" type="button" data-now="depart">Maintenant</button></div><input id="depart" data-bind="depart" type="time"></div>
-        <div class="fld span2"><label for="duree">Durée</label><input id="duree" type="text" readonly tabindex="-1" placeholder="Calculée avec les heures"></div>
-      </div>
+      <div class="jours" id="jours"></div>
+      <button class="btn" type="button" id="addJour">Ajouter un jour</button>
+      <div class="fld"><label for="duree">Durée totale, pauses déduites</label><input id="duree" type="text" readonly tabindex="-1" placeholder="Calculée avec les horaires"></div>
+      <p class="hint">Deux plages par jour au maximum : la pause entre les deux n'est pas comptée. Jusqu'à 4 jours par bon.</p>
       <div class="fld"><span class="lbl req">Déplacement, zone forfait</span><div class="zones" id="zones"></div></div>
-      <div class="fld"><label for="qteDep" class="req">Déplacement, quantité</label><input id="qteDep" data-bind="qteDep" type="text" inputmode="decimal"></div>
+      <div class="fld"><label for="qteDep" class="req">Déplacement, quantité</label><input id="qteDep" data-bind="qteDep" type="text" inputmode="decimal"><p class="hint">Suit le nombre de jours. Ajoute 1 si tu as fait un aller-retour en plus (ex. retour à l'atelier pour du matériel).</p></div>
     </div></section>
 
     <section class="sec"><h2>Articles</h2><div class="sec-b">
@@ -384,12 +387,21 @@ function refreshNum() {
   if (S.numAuto) { S.num = computeNum(S); const el = $('#num'); if (el) el.value = S.num; }
   const b = $('#numAuto'); if (b) b.hidden = S.numAuto;
 }
+/* ---------- Jours d'intervention : une ligne par jour, deux plages horaires (la pause entre les deux n'est pas comptée) ---------- */
+const MAXJ = 4;
+const blankJour = date => ({ date: date || '', a1: '', d1: '', a2: '', d2: '' });
+const hm = t => { const m = /^(\d{1,2}):(\d{2})$/.exec(t || ''); return m ? +m[1] * 60 + +m[2] : null; };
+const minOf = (a, b) => { const x = hm(a), y = hm(b); return x == null || y == null || y <= x ? 0 : y - x; };
+const jourMin = j => minOf(j.a1, j.d1) + minOf(j.a2, j.d2);
+const fmtMin = m => (m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` : m ? `${m} min` : '');
+const joursOf = d => (d && Array.isArray(d.jours) && d.jours.length ? d.jours.slice(0, MAXJ) : [{ ...blankJour(d && d.date), a1: (d && d.arrivee) || '', d1: (d && d.depart) || '' }]);
+const totalMin = d => joursOf(d).reduce((a, j) => a + jourMin(j), 0);
 let settings = Object.assign({ tech: '', init: '', email: DEFAULT_MAIL, sigTech: '' }, store.get(KEY.set, {}));
 const blank = () => withNum({
   id: uid(), num: '', numAuto: true, date: todayISO(),
   client: blankAddr(), fact: blankAddr(), objet: '',
   types: { offre: false, regie: false, bc: false, garantie: false, contrat: false, autre: false },
-  bcNum: '', autreTxt: '', arrivee: '', depart: '', zone: '', zoneAuto: false, qteDep: '1',
+  bcNum: '', autreTxt: '', jours: [blankJour(todayISO())], zone: '', zoneAuto: false, qteDep: '1',
   lignes: Array.from({ length: 5 }, () => ({ q: '', art: '', desc: '', serie: '' })),
   travaux: '', termine: '', reste: '', clientNom: '', nomAuto: false, sigClient: '',
   sigTech: settings.sigTech || '', techNom: settings.tech || '', savedSnap: '', tarifsSnap: null
@@ -399,6 +411,7 @@ function merge(base, saved) {
   if (!isObj(saved)) return base;
   for (const k of Object.keys(base)) {
     if (!(k in saved)) continue;
+    if (k === 'jours') { if (Array.isArray(saved[k]) && saved[k].length) base[k] = saved[k].slice(0, MAXJ).map(j => merge(blankJour(''), j)); continue; }
     if (isObj(base[k])) base[k] = merge(base[k], saved[k]);
     else if (Array.isArray(base[k])) { if (Array.isArray(saved[k])) base[k] = base[k].map((b, i) => merge(b, saved[k][i])); }
     else if (typeof saved[k] === typeof base[k]) base[k] = saved[k];
@@ -406,9 +419,16 @@ function merge(base, saved) {
   return base;
 }
 let hist = store.get(KEY.hist, []);
-let S = merge(blank(), store.get(KEY.draft, null));
+// Bons enregistrés avant les jours d'intervention : leurs heures deviennent la 1re plage du jour 1
+function load(saved) {
+  const o = merge(blank(), saved);
+  if (isObj(saved) && !(Array.isArray(saved.jours) && saved.jours.length)) o.jours = [{ ...blankJour(o.date), a1: saved.arrivee || '', d1: saved.depart || '' }];
+  if (o.jours[0].date) o.date = o.jours[0].date; else o.jours[0].date = o.date;
+  return o;
+}
+let S = load(store.get(KEY.draft, null));
 const core = s => JSON.stringify({ ...s, savedSnap: '', id: '' });
-const isBlank = s => { const b = blank(); const strip = x => JSON.stringify({ ...x, savedSnap: '', id: '', num: '', numAuto: true, date: '', sigTech: '', techNom: '' }); return strip(s) === strip(b); };
+const isBlank = s => { const b = blank(); const strip = x => JSON.stringify({ ...x, savedSnap: '', id: '', num: '', numAuto: true, date: '', sigTech: '', techNom: '', jours: (x.jours || []).map(j => ({ ...j, date: '' })) }); return strip(s) === strip(b); };
 const isDirty = () => core(S) !== S.savedSnap;
 const tech = () => ({ ...S, techNom: settings.tech || S.techNom });
 
@@ -522,7 +542,8 @@ function tarifH(T) {
   const rr = tarifRows(T), zf = T.zones && T.zones.length;
   return TR.title + rr * TR.rate + (rr && zf ? TR.gap : 0) + (zf ? TR.zhead + TR.km + TR.prix + TR.nb : 0) + (T.min ? TR.min : 0);
 }
-const geoTravaux = T => { const c = C(0, 28, 11, 42), h = c.h - tarifH(T); return { x: c.x, y: c.y, w: c.w, h, tw: c.w - 5, th: h - 4 }; };
+const prestaDh = d => (joursOf(d).length - 1) * (RY[18] - RY[17]);
+const geoTravaux = (T, dh = 0) => { const c = C(0, 28, 11, 42), h = c.h - dh - tarifH(T); return { x: c.x, y: c.y + dh, w: c.w, h, tw: c.w - 5, th: h - 4 }; };
 const geo = {
   get objetW() { return 7 * CW - 2 * OBJ_PAD; },
   get reste() {
@@ -678,34 +699,48 @@ function drawBon(r, d) {
   /* Prestation du technicien */
   box(C(0, 17, 11, 17), BAR);
   { const hb = C(0, 17, 11, 17); r.font(10, true); r.textColor('#ffffff'); r.text('Prestation du technicien', hb.x + hb.w / 2, vc(hb, 10), 'center'); }
-  let c = C(0, 18, 1, 20); box(c);
-  r.font(9, false); r.textColor(LAB); r.text('Date :', c.x + 1.8, c.y + 4.6, 'left');
-  if (fmtDate(d.date)) { r.font(10, true); r.textColor(INK); r.text(fmtDate(d.date), c.x + 1.8, c.y + c.h * 0.78, 'left'); }
-  else { r.font(9, false); r.textColor(LAB); r.text('____ / ____ / ______', c.x + 1.8, c.y + c.h * 0.78, 'left'); }
-  c = C(2, 18, 4, 18); box(c); lab('Heure d’arrivée :', c); val(d.arrivee, c.x + 28, c, 10, undefined, true);
-  c = C(2, 19, 4, 19); box(c); lab('Heure de départ :', c); val(d.depart, c.x + 28, c, 10, undefined, true);
-  c = C(2, 20, 4, 20); box(c); lab('Durée :', c); val(durStr(d.arrivee, d.depart), c.x + 14, c, 10, undefined, true);
-  c = C(5, 18, 6, 20); box(c); lab('Déplacement :', c, 9, false, 'center');
-  c = C(7, 18, 11, 18); box(c);
-  { r.font(8, false); r.textColor(LAB); r.text('Zones forfait :', c.x + 3, vc(c, 8), 'left');
-    const sx = c.x + c.w * 0.4, st = (c.w * 0.58) / 7;
+  const J = joursOf(d), rh = RY[18] - RY[17], y0 = RY[17], dh = (J.length - 1) * rh;
+  const LW = 8 * CW, wD = 30, wDu = 27, wH = (LW - wD - wDu) / 2, xD = MG, xH1 = xD + wD, xH2 = xH1 + wH, xDu = xH2 + wH;
+  const ctr = (t, x, y, w, sz, b, col) => { t = String(t || ''); if (!t) return; let z = sz; r.font(z, b); while (r.width(t) > w - 2 && z > 6) { z -= 0.25; r.font(z, b); } r.textColor(col); r.text(t, x + w / 2, y + rh / 2 + z * PT * 0.35, 'center'); };
+  const plage = (a, b) => (a || b ? `${a || '…'} – ${b || '…'}` : '');
+  box({ x: xD, y: y0, w: wD, h: rh }, GREY); ctr('Date', xD, y0, wD, 9, true, LAB);
+  box({ x: xH1, y: y0, w: 2 * wH, h: rh }, GREY); ctr('Horaires d’intervention (arrivée – départ)', xH1, y0, 2 * wH, 9, true, LAB);
+  box({ x: xDu, y: y0, w: wDu, h: rh }, GREY); ctr('Durée', xDu, y0, wDu, 9, true, LAB);
+  J.forEach((j, i) => {
+    const y = y0 + (i + 1) * rh;
+    [[xD, wD], [xH1, wH], [xH2, wH], [xDu, wDu]].forEach(([x, w]) => box({ x, y, w, h: rh }));
+    ctr(fmtDate(j.date).replace(/ /g, ''), xD, y, wD, 10, true, INK);
+    ctr(plage(j.a1, j.d1), xH1, y, wH, 10, true, INK);
+    ctr(plage(j.a2, j.d2), xH2, y, wH, 10, true, INK);
+    ctr(fmtMin(jourMin(j)), xDu, y, wDu, 10, false, INK);
+  });
+  { const y = y0 + (J.length + 1) * rh;
+    box({ x: xD, y, w: LW - wDu, h: rh }); r.font(9, true); r.textColor(LAB); r.text('Durée totale, pauses déduites :', xDu - 2.5, y + rh / 2 + 9 * PT * 0.35, 'right');
+    box({ x: xDu, y, w: wDu, h: rh }, GREY); ctr(fmtMin(totalMin(d)), xDu, y, wDu, 10.5, true, INK); }
+  { const x = MG + LW, w = 12 * CW - LW, H = (J.length + 2) * rh;
+    box({ x, y: y0, w, h: rh }, GREY); ctr('Déplacement', x, y0, w, 9, true, LAB);
+    const cz = { x, y: y0 + rh, w, h: rh }; box(cz);
+    r.font(8, false); r.textColor(LAB); r.text('Zone forfait :', x + 1.8, vc(cz, 8), 'left');
+    const sx = x + 20, st = (w - 22) / 7;
     for (let i = 1; i <= 7; i++) {
       const cx = sx + (i - 1) * st + st / 2, on = String(d.zone) === String(i);
-      r.font(on ? 9 : 8, on); r.textColor(on ? INK : LAB); r.text(String(i), cx, vc(c, 8), 'center');
-      if (on) { r.strokeColor(INK); r.lineWidth(0.4); r.circle(cx, c.y + c.h / 2, 2.4); }
-    } }
-  c = C(7, 19, 11, 20); box(c);
-  { r.font(9, false); r.textColor(LAB); r.text('Quantité :', c.x + 1.8, vc(c, 9), 'left');
-    const x1 = c.x + 20; under(x1, c.x + c.w - 4, c.y + c.h / 2 + 1.6); val(d.qteDep, x1 + 1, c, 9.5, c.x + c.w - 6 - x1); }
+      r.font(on ? 9 : 8, on); r.textColor(on ? INK : LAB); r.text(String(i), cx, vc(cz, 8), 'center');
+      if (on) { r.strokeColor(INK); r.lineWidth(0.4); r.circle(cx, cz.y + cz.h / 2, 2.4); }
+    }
+    const cq = { x, y: y0 + 2 * rh, w, h: H - 2 * rh }; box(cq);
+    r.font(9, false); r.textColor(LAB); r.text('Quantité :', x + 1.8, vc(cq, 9), 'left');
+    const x1 = x + 20; under(x1, x + w - 4, cq.y + cq.h / 2 + 1.6); val(d.qteDep, x1 + 1, cq, 9.5, x + w - 6 - x1); }
+  const Cd = (a, r1, b, r2) => { const cc = C(a, r1, b, r2); cc.y += dh; return cc; };
+  let c;
 
   /* Articles */
   const cols = [[0, 1], [2, 3], [4, 8], [9, 11]], heads = ['Quantité', 'N° article', 'Description', 'N° série'], keys = ['q', 'art', 'desc', 'serie'];
-  cols.forEach(([a, b], i) => { const h = C(a, 21, b, 21); box(h, BAR); r.font(9, true); r.textColor('#ffffff'); r.text(heads[i], h.x + h.w / 2, vc(h, 9), 'center'); });
-  for (let rr = 22; rr <= 26; rr++) cols.forEach(([a, b], i) => { const cc = C(a, rr, b, rr); box(cc); val(d.lignes[rr - 22][keys[i]], cc.x + 1.6, cc, 9.5, cc.w - 3.2); });
+  cols.forEach(([a, b], i) => { const h = Cd(a, 21, b, 21); box(h, BAR); r.font(9, true); r.textColor('#ffffff'); r.text(heads[i], h.x + h.w / 2, vc(h, 9), 'center'); });
+  for (let rr = 22; rr <= 26; rr++) cols.forEach(([a, b], i) => { const cc = Cd(a, rr, b, rr); box(cc); val(d.lignes[rr - 22][keys[i]], cc.x + 1.6, cc, 9.5, cc.w - 3.2); });
 
   /* Description des travaux */
-  { const h = C(0, 27, 11, 27); box(h, BAR); r.font(10, true); r.textColor('#ffffff'); r.text('Description des travaux', h.x + h.w / 2, vc(h, 10), 'center'); }
-  const T = tarifsOf(d), gt = geoTravaux(T);
+  { const h = Cd(0, 27, 11, 27); box(h, BAR); r.font(10, true); r.textColor('#ffffff'); r.text('Description des travaux', h.x + h.w / 2, vc(h, 10), 'center'); }
+  const T = tarifsOf(d), gt = geoTravaux(T, dh);
   c = { x: gt.x, y: gt.y, w: gt.w, h: gt.h }; box(c);
   { const L = layoutBlock(r, d.travaux, gt.tw, gt.th, { max: 9.5, min: 6.5 });
     r.font(L.size, false); r.textColor(INK);
@@ -783,6 +818,7 @@ const showArts = () => {
 };
 
 function toDOM() {
+  renderJours();
   $$('[data-bind]').forEach(el => {
     const v = getP(S, el.dataset.bind);
     if (el.type === 'checkbox') el.checked = !!v;
@@ -790,7 +826,7 @@ function toDOM() {
     else el.value = v == null ? '' : v;
   });
   $$('.zone').forEach(b => b.setAttribute('aria-pressed', String(S.zone) === b.dataset.zone ? 'true' : 'false'));
-  $('#duree').value = durStr(S.arrivee, S.depart);
+  updateDur();
   $('#subBc').classList.toggle('on', !!S.types.bc);
   $('#subAutre').classList.toggle('on', !!S.types.autre);
   showArts(); checkFit(); $('#numAuto').hidden = S.numAuto;
@@ -798,7 +834,7 @@ function toDOM() {
 function checkFit() {
   const cv = document.createElement('canvas').getContext('2d'), r = canvasAdapter(cv, 4);
   const o = layoutObjet(r, S.objet, geo.objetW, 5);
-  const gtv = geoTravaux(tarifsOf(S)), t = layoutBlock(r, S.travaux, gtv.tw, gtv.th, { max: 9.5, min: 6.5 });
+  const gtv = geoTravaux(tarifsOf(S), prestaDh(S)), t = layoutBlock(r, S.travaux, gtv.tw, gtv.th, { max: 9.5, min: 6.5 });
   const g = geo.reste;
   const e = layoutBlock(r, S.reste, g.w, g.h, { max: 9, min: 6.5, first: resteFirst(r) });
   $('#wObjet').hidden = !o.over; $('#wTrav').hidden = !t.over; $('#wReste').hidden = !e.over;
@@ -808,7 +844,7 @@ let saveT = 0, showMiss = false;
 const stateEl = $('#state');
 function onChange() {
   if (showMiss) markMissing();
-  $('#duree').value = durStr(S.arrivee, S.depart);
+  updateDur();
   checkFit();
   clearTimeout(saveT);
   saveT = setTimeout(() => {
@@ -826,6 +862,7 @@ const onInput = e => {
   if (el.type === 'checkbox') setP(S, el.dataset.bind, el.checked);
   else if (el.type === 'radio') { if (el.checked) setP(S, el.dataset.bind, el.value); }
   else setP(S, el.dataset.bind, el.value);
+  if (el.dataset.bind === 'jours.0.date') { S.date = el.value; if (S.numAuto) refreshNum(); }
   if (el.dataset.bind === 'num') { S.numAuto = false; $('#numAuto').hidden = false; }
   else if (S.numAuto && (el.dataset.bind === 'date' || el.dataset.bind === 'client.nom')) refreshNum();
   if (el.dataset.bind === 'clientNom') S.nomAuto = false;
@@ -843,10 +880,47 @@ $('#zones').addEventListener('click', e => {
   $$('.zone').forEach(x => x.setAttribute('aria-pressed', String(S.zone) === x.dataset.zone ? 'true' : 'false'));
   onChange();
 });
-$$('[data-now]').forEach(b => b.addEventListener('click', () => {
-  const d = new Date(), v = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-  S[b.dataset.now] = v; $('#' + b.dataset.now).value = v; onChange();
-}));
+/* ---------- Jours d'intervention : affichage, « Maintenant », ajout et suppression d'un jour ---------- */
+const addDays = (iso, n) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); if (!m) return todayISO(); const t = new Date(+m[1], +m[2] - 1, +m[3] + n); return `${t.getFullYear()}-${pad2(t.getMonth() + 1)}-${pad2(t.getDate())}`; };
+const plageHTML = (i, n, title, req) => `<div class="fld plage" id="j${i}-p${n}"><span class="lbl${req ? ' req' : ''}">${title}</span><div class="grid">
+  <div class="fld"><div class="lblrow"><label for="j${i}-a${n}">Arrivée</label><button class="now" type="button" data-now="jours.${i}.a${n}">Maintenant</button></div><input id="j${i}-a${n}" data-bind="jours.${i}.a${n}" type="time"></div>
+  <div class="fld"><div class="lblrow"><label for="j${i}-d${n}">Départ</label><button class="now" type="button" data-now="jours.${i}.d${n}">Maintenant</button></div><input id="j${i}-d${n}" data-bind="jours.${i}.d${n}" type="time"></div></div></div>`;
+function renderJours() {
+  const many = S.jours.length > 1;
+  $('#jours').innerHTML = S.jours.map((j, i) => `<div class="jour" data-j="${i}">
+  <div class="jour-h"><span class="art-n">${many ? 'Jour ' + (i + 1) : 'Jour d\'intervention'}</span>${i ? `<button class="now" type="button" data-deljour="${i}">Supprimer ce jour</button>` : ''}</div>
+  <div class="fld"><label for="j${i}-date" class="req">Date</label><input id="j${i}-date" data-bind="jours.${i}.date" type="date"></div>
+  ${plageHTML(i, 1, '1re plage', true)}
+  ${plageHTML(i, 2, '2e plage, après la pause (facultative)', false)}
+  <p class="jdur" id="j${i}-dur"></p></div>`).join('');
+  $('#addJour').hidden = S.jours.length >= MAXJ;
+}
+function updateDur() {
+  S.jours.forEach((j, i) => { const el = $('#j' + i + '-dur'), m = jourMin(j); if (el) el.innerHTML = m ? `Durée du jour : <b>${fmtMin(m)}</b>` : ''; });
+  $('#duree').value = fmtMin(totalMin(S));
+}
+// la quantité de déplacement suit le nombre de jours, en gardant les allers-retours ajoutés à la main
+function bumpQte(delta) {
+  const q = parseFloat(String(S.qteDep).replace(',', '.'));
+  S.qteDep = String(Number.isFinite(q) ? Math.max(1, q + delta) : S.jours.length);
+  $('#qteDep').value = S.qteDep;
+}
+$('#jours').addEventListener('click', async e => {
+  const nb = e.target.closest('[data-now]');
+  if (nb) {
+    const d = new Date(), v = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+    setP(S, nb.dataset.now, v); const inp = $(`[data-bind="${nb.dataset.now}"]`); if (inp) inp.value = v; onChange(); return;
+  }
+  const del = e.target.closest('[data-deljour]'); if (!del) return;
+  const i = +del.dataset.deljour, j = S.jours[i]; if (!i || !j) return;
+  if ((j.a1 || j.d1 || j.a2 || j.d2) && !(await ask('Supprimer ce jour ?', `Les horaires du jour ${i + 1} seront effacés.`, 'Supprimer'))) return;
+  S.jours.splice(i, 1); bumpQte(-1); toDOM(); onChange();
+});
+$('#addJour').addEventListener('click', () => {
+  if (S.jours.length >= MAXJ) return;
+  S.jours.push(blankJour(addDays(S.jours[S.jours.length - 1].date, 1))); bumpQte(1); toDOM(); onChange();
+  const el = $$('.jour').pop(); if (el) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+});
 $('#addArt').addEventListener('click', () => { artShown = Math.min(5, artShown + 1); showArts(); const el = $$('.art')[artShown - 1]; const i = $('input', el); if (i) i.focus(); });
 $('#numAuto').addEventListener('click', () => { S.numAuto = true; refreshNum(); onChange(); });
 $('#copyAddr').addEventListener('click', () => { S.fact = { ...S.client }; toDOM(); onChange(); });
@@ -1110,7 +1184,7 @@ function renderHist() {
     $('small', li).textContent = `${fmtShort(h.date)} · ${h.sentAt ? 'Envoyé par mail' : 'PDF enregistré'} le ${fmtShort(`${t.getFullYear()}-${pad2(t.getMonth() + 1)}-${pad2(t.getDate())}`)} à ${pad2(t.getHours())}:${pad2(t.getMinutes())}`;
     $('[data-o]', li).addEventListener('click', async () => {
       if (isDirty() && !isBlank(S) && !(await ask('Remplacer le bon en cours ?', 'Le brouillon actuel n\'a pas été enregistré en PDF. Il sera remplacé.', 'Rouvrir'))) return;
-      const { savedAt, ...rest } = h; S = merge(blank(), rest); S.numAuto = false; S.savedSnap = core(S);
+      const { savedAt, ...rest } = h; S = load(rest); S.numAuto = false; S.savedSnap = core(S);
       artShown = 2; toDOM(); sigT.sync(); sigC.sync(); store.set(KEY.draft, S); $('#dlgHist').close(); window.scrollTo(0, 0);
     });
     $('[data-d]', li).addEventListener('click', async () => {
@@ -1136,7 +1210,9 @@ $('#btnNew').addEventListener('click', async () => {
 const pvMsg = $('#pvMsg');
 const say = t => { pvMsg.hidden = !t; pvMsg.textContent = t || ''; };
 // DOMException.code est en lecture seule : on enveloppe l'erreur au lieu de la modifier
-const withCode = (e, code) => Object.assign(new Error((e && e.message) || code), { code });
+const withCode = (e, code) => Object.assign(new Error((e && e.message) || code), { code, orig: (e && e.name) || '' });
+// iPhone / iPad : Apple Mail ignore l'objet transmis par le partage, on le copie pour qu'il suffise de le coller
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 let canShareFiles = false;
 try { canShareFiles = HOSTED && !!navigator.canShare && navigator.canShare({ files: [new File(['x'], 'a.pdf', { type: 'application/pdf' })] }); } catch (e) { canShareFiles = false; }
 const MAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -1147,7 +1223,9 @@ function syncButtons() {
   $('#btnSave').classList.toggle('primary', !canShareFiles);
   $('#btnShare').hidden = !canShareFiles; $('#shareBox').hidden = !canShareFiles;
   $('#adCli').hidden = !c.length; $('#adCliTxt').textContent = c.length ? `Contact client : ${c.join(', ')}` : '';
-  $('#shareHint').textContent = 'Le PDF est prêt (l\'objet et le texte aussi, selon ton appli mail). ' + (c.length ? 'Copie l\'adresse du contact client, colle-la dans le mail, puis touche « Envoyer ».' : 'Ajoute le destinataire dans le mail, puis touche « Envoyer ».');
+  $('#shareHint').textContent = IOS
+    ? 'Sur iPhone, Mail ne remplit pas l\'objet tout seul : il est copié quand tu touches « Envoyer avec ma messagerie ». Dans Mail, touche « Objet » puis « Coller ». Pour le destinataire, tape le nom du client (Mail le propose) ou copie son adresse ci-dessous après avoir collé l\'objet.'
+    : 'Le PDF est prêt (l\'objet et le texte aussi, selon ton appli mail). ' + (c.length ? 'Copie l\'adresse du contact client, colle-la dans le mail, puis touche « Envoyer ».' : 'Ajoute le destinataire dans le mail, puis touche « Envoyer ».');
 }
 const setBusy = b => { ['#btnSave', '#btnShare'].forEach(s => { $(s).disabled = b; }); };
 async function renderPreview() {
@@ -1157,13 +1235,17 @@ async function renderPreview() {
   const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
   drawBon(canvasAdapter(ctx, k), d);
 }
-let pdfP = null;
+let pdfP = null, pdfBlob = null, pdfTok = 0;
+function shareReady(on) { const b = $('#btnShare'); b.disabled = !on; b.textContent = on ? 'Envoyer avec ma messagerie' : 'Préparation du PDF…'; }
 async function openPreview(note) {
-  pdfP = null; say(''); $('#after').hidden = true; $('#btnFinish').hidden = true; syncButtons(); setBusy(false);
+  pdfP = null; pdfBlob = null; const tok = ++pdfTok; say(''); $('#after').hidden = true; $('#btnFinish').hidden = true; syncButtons(); setBusy(false);
   $('#pvTitle').textContent = `Bon ${S.num || ''}`;
   $('#pvWrap').classList.remove('zoom'); $('#btnZoom').textContent = 'Zoom';
+  shareReady(false);
   await renderPreview(); open('#dlgPrev');
-  pdfP = buildPdf().catch(() => null); // le PDF est préparé pendant que l'aperçu est ouvert : le partage part tout de suite
+  // le PDF est préparé pendant que l'aperçu est ouvert : au toucher, le partage part tout de suite
+  // (si on attend le PDF après le toucher, Android peut refuser d'ouvrir le menu de partage)
+  pdfP = buildPdf().then(b => { if (tok === pdfTok) { pdfBlob = b; shareReady(true); } return b; }, () => { if (tok === pdfTok) shareReady(true); return null; });
   if (note) say(note); else if (!tarifsOf(S)) say('Les tarifs ne figurent pas sur ce PDF. Dans Réglages, importe ton fichier clients : il contient le bloc « Tarifs Horaire Prestations ».');
 }
 const getPdf = async () => { let b = null; if (pdfP) { try { b = await pdfP; } catch (e) { b = null; } } return b || buildPdf(); };
@@ -1174,15 +1256,28 @@ const REQUIRED = [
   { sel: '#client-contact', lab: 'Adresse d\'intervention : contact', ok: s => filled(s.client.contact) },
   { sel: '#client-mail', lab: 'Adresse d\'intervention : mail (adresse valide)', ok: s => mailList(s.client.mail).length > 0 },
   { sel: '#objet', lab: 'Objet de la demande de l\'intervention', ok: s => filled(s.objet) },
-  { sel: '#arrivee', lab: 'Heure d\'arrivée', ok: s => filled(s.arrivee) },
-  { sel: '#depart', lab: 'Heure de départ', ok: s => filled(s.depart) },
+  { jours: true },
   { sel: '#zones', lab: 'Zone de déplacement (1 à 7)', ok: s => /^[1-7]$/.test(String(s.zone)) },
   { sel: '#qteDep', lab: 'Quantité de déplacement', ok: s => parseFloat(String(s.qteDep).replace(',', '.')) > 0 },
   { sel: '#travaux', lab: 'Description des travaux', ok: s => filled(s.travaux) },
   { sel: '#sigTech', lab: 'Signature du technicien', ok: s => filled(s.sigTech) },
   { sel: '#sigClient', lab: 'Signature du client', ok: s => filled(s.sigClient) }
 ];
-const missing = () => REQUIRED.filter(r => !r.ok(S));
+function jourChecks(s) {
+  const out = [], many = s.jours.length > 1;
+  s.jours.forEach((j, i) => {
+    const p = many ? `Jour ${i + 1} : ` : '', ok1 = minOf(j.a1, j.d1) > 0;
+    if (!filled(j.date)) out.push({ sel: `#j${i}-date`, lab: p + 'date' });
+    if (!ok1) out.push({ sel: `#j${i}-p1`, lab: p + (j.a1 && j.d1 ? '1re plage, le départ doit être après l\'arrivée' : '1re plage, heures d\'arrivée et de départ') });
+    if (j.a2 || j.d2) {
+      if (!(j.a2 && j.d2)) out.push({ sel: `#j${i}-p2`, lab: p + '2e plage, une heure manque (ou efface la plage)' });
+      else if (minOf(j.a2, j.d2) <= 0) out.push({ sel: `#j${i}-p2`, lab: p + '2e plage, le départ doit être après l\'arrivée' });
+      else if (ok1 && hm(j.a2) < hm(j.d1)) out.push({ sel: `#j${i}-p2`, lab: p + '2e plage, elle commence avant la fin de la 1re' });
+    }
+  });
+  return out;
+}
+const missing = () => REQUIRED.flatMap(r => (r.jours ? jourChecks(S) : r.ok(S) ? [] : [r]));
 function markMissing() {
   $$('.fld.miss').forEach(e => e.classList.remove('miss'));
   if (!showMiss) return;
@@ -1229,10 +1324,11 @@ async function shareFile(blob, name, parts) {
   catch (e) { throw withCode(e, e && e.name === 'AbortError' ? 'declined' : 'share'); }
 }
 function mailParts() {
-  const d = tech(), day = fmtShort(d.date), dur = durStr(d.arrivee, d.depart);
-  const lines = ['Bonjour,', '', `Veuillez trouver ci-joint le bon d'intervention ${d.num}${day ? ' du ' + day : ''}.`, ''];
+  const d = tech(), J = joursOf(d), f1 = fmtShort(J[0].date), f2 = fmtShort(J[J.length - 1].date), dur = fmtMin(totalMin(d));
+  const day = f1 && f2 && f1 !== f2 ? ` du ${f1} au ${f2}` : f1 ? ` du ${f1}` : '';
+  const lines = ['Bonjour,', '', `Veuillez trouver ci-joint le bon d'intervention ${d.num}${day}.`, ''];
   if (d.client.nom) lines.push(`Client : ${d.client.nom}`);
-  if (dur) lines.push(`Durée : ${dur}`);
+  if (dur) lines.push(`Durée : ${dur}${J.length > 1 || J.some(j => j.a2 || j.d2) ? ' (pauses déduites)' : ''}`);
   if (d.termine) lines.push(`Travail terminé : ${d.termine === 'oui' ? 'oui' : 'non'}`);
   lines.push('', 'Cordialement,', d.techNom || 'SCE'); if (d.techNom) lines.push('SCE');
   return { subject: `Bon d'intervention ${d.num}${d.client.nom ? ' - ' + d.client.nom : ''}`, body: lines.join('\n') };
@@ -1243,7 +1339,7 @@ function errText(e) {
   if (c === 'nolib') return 'Le module PDF n\'a pas pu se charger. Vérifie la connexion puis recharge la page.';
   if (c === 'nodl') return 'L\'enregistrement du fichier n\'est pas disponible dans cette vue. Ouvre ce bon dans l\'application Claude ou dans le navigateur de ton téléphone.';
   if (c === 'rate_limited') return 'Une demande d\'enregistrement est déjà ouverte. Réponds-y ou patiente un instant.';
-  if (c === 'share') return 'Le partage a échoué. Utilise « Enregistrer le PDF », puis joins-le à ton mail.';
+  if (c === 'share') return `Le menu de partage ne s'est pas ouvert${e.orig ? ' (' + e.orig + ')' : ''}. Touche encore « Envoyer avec ma messagerie ». Si ça recommence, utilise « Enregistrer le PDF » et joins-le à ton mail.`;
   return 'L\'opération n\'a pas pu aboutir' + (c ? ` (${c})` : '') + '.';
 }
 function commit(kind) {
@@ -1262,7 +1358,7 @@ function mailHref() {
 function showAfter(kind) {
   const shared = kind === 'shared';
   $('#afterTitle').textContent = shared ? 'PDF transmis à ta messagerie' : 'PDF enregistré';
-  $('#afterText').textContent = shared ? 'Dans ton application mail, vérifie le destinataire puis touche Envoyer. Si tu es sorti sans envoyer, relance « Envoyer avec ma messagerie ».' : 'Joins le fichier à ton e-mail pour l\'envoyer.';
+  $('#afterText').textContent = shared ? 'Dans ton application mail, vérifie le destinataire' + (IOS ? ' et colle l\'objet' : '') + ' puis touche Envoyer. Si tu es sorti sans envoyer, relance « Envoyer avec ma messagerie ».' : 'Joins le fichier à ton e-mail pour l\'envoyer.';
   $('#mailBox').hidden = shared;
   $('#mailTo').value = settings.email || ''; $('#mailLink').href = mailHref();
   $('#after').hidden = false; $('#btnFinish').hidden = false;
@@ -1280,7 +1376,34 @@ async function run(kind) {
   finally { setBusy(false); }
 }
 $('#btnSave').addEventListener('click', () => run('save'));
-$('#btnShare').addEventListener('click', () => run('share'));
+// copie immédiate (sans attente), pour rester dans le toucher qui ouvre ensuite le menu de partage
+function copyNow(t) {
+  let ok = false;
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = t; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px';
+    ($('#dlgPrev[open]') || document.body).appendChild(ta); // hors de l'aperçu ouvert, la page est inactive : la zone doit être dedans
+    ta.focus(); ta.select(); ta.setSelectionRange(0, t.length);
+    ok = document.execCommand('copy'); ta.remove();
+  } catch (e) { ok = false; }
+  if (!ok && navigator.clipboard) navigator.clipboard.writeText(t).catch(() => {});
+  return ok;
+}
+function shareNow() {
+  if (missing().length) { say('Bon incomplet : ferme l\'aperçu et remplis les champs obligatoires (marqués d\'une étoile).'); return; }
+  if (!pdfBlob) { say('Le PDF se prépare, réessaie dans un instant.'); return; }
+  say('');
+  const p = mailParts();
+  if (IOS) copyNow(p.subject);
+  let sp;
+  try { sp = navigator.share({ files: [new File([pdfBlob], fileName(), { type: 'application/pdf' })], title: p.subject, text: p.body }); }
+  catch (e) { say(errText(withCode(e, 'share'))); return; }
+  // le bon est gardé dans « Bons enregistrés » tout de suite : certains téléphones rechargent l'appli au retour de la messagerie
+  commit('saved'); setBusy(true);
+  Promise.resolve(sp).then(() => showAfter('shared'), e => say(errText(withCode(e, e && e.name === 'AbortError' ? 'declined' : 'share'))))
+    .then(() => setBusy(false));
+}
+$('#btnShare').addEventListener('click', shareNow);
 async function copyTo(btn, text) {
   try { await navigator.clipboard.writeText(text); btn.textContent = 'Copiée'; } catch (e) { btn.textContent = 'Non copiée'; }
   setTimeout(() => { btn.textContent = 'Copier'; }, 1500);
