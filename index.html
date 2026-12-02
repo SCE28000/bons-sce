@@ -543,6 +543,9 @@ function tarifH(T) {
   return TR.title + rr * TR.rate + (rr && zf ? TR.gap : 0) + (zf ? TR.zhead + TR.km + TR.prix + TR.nb : 0) + (T.min ? TR.min : 0);
 }
 const prestaDh = d => (joursOf(d).length - 1) * (RY[18] - RY[17]);
+const artRows = d => Math.max(1, (d.lignes || []).reduce((m, l, i) => (['q', 'art', 'desc', 'serie'].some(k => String((l && l[k]) || '').trim()) ? i + 1 : m), 0));
+const artFree = d => (5 - artRows(d)) * (RY[22] - RY[21]);
+const bodyDh = d => prestaDh(d) - artFree(d);
 const geoTravaux = (T, dh = 0) => { const c = C(0, 28, 11, 42), h = c.h - dh - tarifH(T); return { x: c.x, y: c.y + dh, w: c.w, h, tw: c.w - 5, th: h - 4 }; };
 const geo = {
   get objetW() { return 7 * CW - 2 * OBJ_PAD; },
@@ -736,11 +739,12 @@ function drawBon(r, d) {
   /* Articles */
   const cols = [[0, 1], [2, 3], [4, 8], [9, 11]], heads = ['Quantité', 'N° article', 'Description', 'N° série'], keys = ['q', 'art', 'desc', 'serie'];
   cols.forEach(([a, b], i) => { const h = Cd(a, 21, b, 21); box(h, BAR); r.font(9, true); r.textColor('#ffffff'); r.text(heads[i], h.x + h.w / 2, vc(h, 9), 'center'); });
-  for (let rr = 22; rr <= 26; rr++) cols.forEach(([a, b], i) => { const cc = Cd(a, rr, b, rr); box(cc); val(d.lignes[rr - 22][keys[i]], cc.x + 1.6, cc, 9.5, cc.w - 3.2); });
+  for (let rr = 22; rr < 22 + artRows(d); rr++) cols.forEach(([a, b], i) => { const cc = Cd(a, rr, b, rr); box(cc); val(d.lignes[rr - 22][keys[i]], cc.x + 1.6, cc, 9.5, cc.w - 3.2); });
 
   /* Description des travaux */
-  { const h = Cd(0, 27, 11, 27); box(h, BAR); r.font(10, true); r.textColor('#ffffff'); r.text('Description des travaux', h.x + h.w / 2, vc(h, 10), 'center'); }
-  const T = tarifsOf(d), gt = geoTravaux(T, dh);
+  const dB = dh - artFree(d);
+  { const h = C(0, 27, 11, 27); h.y += dB; box(h, BAR); r.font(10, true); r.textColor('#ffffff'); r.text('Description des travaux', h.x + h.w / 2, vc(h, 10), 'center'); }
+  const T = tarifsOf(d), gt = geoTravaux(T, dB);
   c = { x: gt.x, y: gt.y, w: gt.w, h: gt.h }; box(c);
   { const L = layoutBlock(r, d.travaux, gt.tw, gt.th, { max: 9.5, min: 6.5 });
     r.font(L.size, false); r.textColor(INK);
@@ -834,7 +838,7 @@ function toDOM() {
 function checkFit() {
   const cv = document.createElement('canvas').getContext('2d'), r = canvasAdapter(cv, 4);
   const o = layoutObjet(r, S.objet, geo.objetW, 5);
-  const gtv = geoTravaux(tarifsOf(S), prestaDh(S)), t = layoutBlock(r, S.travaux, gtv.tw, gtv.th, { max: 9.5, min: 6.5 });
+  const gtv = geoTravaux(tarifsOf(S), bodyDh(S)), t = layoutBlock(r, S.travaux, gtv.tw, gtv.th, { max: 9.5, min: 6.5 });
   const g = geo.reste;
   const e = layoutBlock(r, S.reste, g.w, g.h, { max: 9, min: 6.5, first: resteFirst(r) });
   $('#wObjet').hidden = !o.over; $('#wTrav').hidden = !t.over; $('#wReste').hidden = !e.over;
@@ -1211,7 +1215,7 @@ const pvMsg = $('#pvMsg');
 const say = t => { pvMsg.hidden = !t; pvMsg.textContent = t || ''; };
 // DOMException.code est en lecture seule : on enveloppe l'erreur au lieu de la modifier
 const withCode = (e, code) => Object.assign(new Error((e && e.message) || code), { code, orig: (e && e.name) || '' });
-// iPhone / iPad : Apple Mail ignore l'objet transmis par le partage, on le copie pour qu'il suffise de le coller
+// iPhone / iPad : Apple Mail ignore l'objet transmis par le partage (limite d'iOS)
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 let canShareFiles = false;
 try { canShareFiles = HOSTED && !!navigator.canShare && navigator.canShare({ files: [new File(['x'], 'a.pdf', { type: 'application/pdf' })] }); } catch (e) { canShareFiles = false; }
@@ -1223,9 +1227,8 @@ function syncButtons() {
   $('#btnSave').classList.toggle('primary', !canShareFiles);
   $('#btnShare').hidden = !canShareFiles; $('#shareBox').hidden = !canShareFiles;
   $('#adCli').hidden = !c.length; $('#adCliTxt').textContent = c.length ? `Contact client : ${c.join(', ')}` : '';
-  $('#shareHint').textContent = IOS
-    ? 'Sur iPhone, Mail ne remplit pas l\'objet tout seul : il est copié quand tu touches « Envoyer avec ma messagerie ». Dans Mail, touche « Objet » puis « Coller ». Pour le destinataire, tape le nom du client (Mail le propose) ou copie son adresse ci-dessous après avoir collé l\'objet.'
-    : 'Le PDF est prêt (l\'objet et le texte aussi, selon ton appli mail). ' + (c.length ? 'Copie l\'adresse du contact client, colle-la dans le mail, puis touche « Envoyer ».' : 'Ajoute le destinataire dans le mail, puis touche « Envoyer ».');
+  $('#shareHint').textContent = (IOS ? 'Le PDF est prêt. Sur iPhone, Mail ne reprend pas l\'objet : tape-le dans le mail. ' : 'Le PDF est prêt (l\'objet et le texte aussi, selon ton appli mail). ')
+    + (c.length ? 'L\'adresse du client est copiée quand tu touches « Envoyer avec ma messagerie » : colle-la dans « À », puis envoie.' : 'Ajoute le destinataire dans le mail, puis envoie.');
 }
 const setBusy = b => { ['#btnSave', '#btnShare'].forEach(s => { $(s).disabled = b; }); };
 async function renderPreview() {
@@ -1358,7 +1361,7 @@ function mailHref() {
 function showAfter(kind) {
   const shared = kind === 'shared';
   $('#afterTitle').textContent = shared ? 'PDF transmis à ta messagerie' : 'PDF enregistré';
-  $('#afterText').textContent = shared ? 'Dans ton application mail, vérifie le destinataire' + (IOS ? ' et colle l\'objet' : '') + ' puis touche Envoyer. Si tu es sorti sans envoyer, relance « Envoyer avec ma messagerie ».' : 'Joins le fichier à ton e-mail pour l\'envoyer.';
+  $('#afterText').textContent = shared ? 'Dans ton application mail, colle l\'adresse du client dans « À »' + (IOS ? ', tape l\'objet' : '') + ' puis touche Envoyer. Si tu es sorti sans envoyer, relance « Envoyer avec ma messagerie ».' : 'Joins le fichier à ton e-mail pour l\'envoyer.';
   $('#mailBox').hidden = shared;
   $('#mailTo').value = settings.email || ''; $('#mailLink').href = mailHref();
   $('#after').hidden = false; $('#btnFinish').hidden = false;
@@ -1394,7 +1397,7 @@ function shareNow() {
   if (!pdfBlob) { say('Le PDF se prépare, réessaie dans un instant.'); return; }
   say('');
   const p = mailParts();
-  if (IOS) copyNow(p.subject);
+  const cm = clientMails(); if (cm.length && copyNow(cm.join('; '))) { const b = $('#cpClient'); b.textContent = 'Copiée'; setTimeout(() => { b.textContent = 'Copier'; }, 1500); }
   let sp;
   try { sp = navigator.share({ files: [new File([pdfBlob], fileName(), { type: 'application/pdf' })], title: p.subject, text: p.body }); }
   catch (e) { say(errText(withCode(e, 'share'))); return; }
