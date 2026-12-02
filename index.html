@@ -25,7 +25,7 @@
   --line:#d3d6da; --line-strong:#aeb3b9; --field:#ffffff;
   --bar:#666b71; --bar-ink:#ffffff;
   --accent:#d4101e; --accent-ink:#ffffff; --accent-soft:#fdecee;
-  --ok:#1d7a46; --warn:#a35a00; --bad:#c0141f; --focus:#1a56db; --ink-blue:#14284b;
+  --ok:#1d7a46; --warn:#a35a00; --bad:#c0141f; --focus:#1a56db;
   --font-body:'Barlow',system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif;
   --font-display:'Barlow Condensed','Arial Narrow',system-ui,-apple-system,'Segoe UI',Arial,sans-serif;
 }
@@ -35,7 +35,7 @@
     --line:#33373d; --line-strong:#4a4f57; --field:#15171a;
     --bar:#3d4248; --bar-ink:#f2f3f4;
     --accent:#ff4a55; --accent-ink:#1a0407; --accent-soft:#3a1519;
-    --ok:#56c98b; --warn:#e8b04b; --bad:#ff8a8a; --focus:#7aa7ff; --ink-blue:#14284b;
+    --ok:#56c98b; --warn:#e8b04b; --bad:#ff8a8a; --focus:#7aa7ff;
     color-scheme:dark;
   }
 }
@@ -44,7 +44,7 @@
   --line:#33373d; --line-strong:#4a4f57; --field:#15171a;
   --bar:#3d4248; --bar-ink:#f2f3f4;
   --accent:#ff4a55; --accent-ink:#1a0407; --accent-soft:#3a1519;
-  --ok:#56c98b; --warn:#e8b04b; --bad:#ff8a8a; --focus:#7aa7ff; --ink-blue:#14284b;
+  --ok:#56c98b; --warn:#e8b04b; --bad:#ff8a8a; --focus:#7aa7ff;
   color-scheme:dark;
 }
 *{box-sizing:border-box}
@@ -343,9 +343,7 @@ ul.h-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const LOGO = $('.logo').src;
-const HOSTED = true;
 const XLSX_SRC = 'vendor/xlsx.full.min.js';
-const DEFAULT_MAIL = '';
 
 /* ---------- Stockage local (jamais indispensable) ---------- */
 const KEY = { set: 'sce.settings.v1', draft: 'sce.draft.v1', hist: 'sce.history.v1', cli: 'sce.clients.v1' };
@@ -357,6 +355,7 @@ const store = {
 /* ---------- Données ---------- */
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const pad2 = n => String(n).padStart(2, '0');
+const fmtShort = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; };
 const todayISO = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
 const blankAddr = () => ({ nom: '', contact: '', adr1: '', adr2: '', cp: '', ville: '', tel: '', mail: '' });
 /* ---------- Numéro de bon : date, client, initiales, ordre du jour ---------- */
@@ -396,7 +395,7 @@ const jourMin = j => minOf(j.a1, j.d1) + minOf(j.a2, j.d2);
 const fmtMin = m => (m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` : m ? `${m} min` : '');
 const joursOf = d => (d && Array.isArray(d.jours) && d.jours.length ? d.jours.slice(0, MAXJ) : [{ ...blankJour(d && d.date), a1: (d && d.arrivee) || '', d1: (d && d.depart) || '' }]);
 const totalMin = d => joursOf(d).reduce((a, j) => a + jourMin(j), 0);
-let settings = Object.assign({ tech: '', init: '', email: DEFAULT_MAIL, sigTech: '' }, store.get(KEY.set, {}));
+let settings = Object.assign({ tech: '', init: '', email: '', sigTech: '' }, store.get(KEY.set, {}));
 const blank = () => withNum({
   id: uid(), num: '', numAuto: true, date: todayISO(),
   client: blankAddr(), fact: blankAddr(), objet: '',
@@ -464,7 +463,6 @@ function canvasAdapter(ctx, k) {
       if (mode === 'FD') { ctx.fillStyle = this._fill; ctx.fillRect(x * k, y * k, w * k, h * k); }
       ctx.strokeRect(x * k, y * k, w * k, h * k);
     },
-    fillRect(x, y, w, h, c) { ctx.fillStyle = c; ctx.fillRect(x * k, y * k, w * k, h * k); },
     line(x1, y1, x2, y2) { ctx.beginPath(); ctx.moveTo(x1 * k, y1 * k); ctx.lineTo(x2 * k, y2 * k); ctx.stroke(); },
     circle(x, y, r) { ctx.beginPath(); ctx.arc(x * k, y * k, r * k, 0, 7); ctx.stroke(); },
     text(s, x, y, align) { ctx.textAlign = align || 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillText(clean(s), x * k, y * k); },
@@ -473,16 +471,14 @@ function canvasAdapter(ctx, k) {
   };
 }
 function pdfAdapter(doc) {
-  let sz = 9;
   return {
-    font(s, b) { sz = s; doc.setFont('helvetica', b ? 'bold' : 'normal'); doc.setFontSize(s); },
+    font(s, b) { doc.setFont('helvetica', b ? 'bold' : 'normal'); doc.setFontSize(s); },
     textColor(c) { doc.setTextColor(c); },
     fillColor(c) { doc.setFillColor(c); },
     strokeColor(c) { doc.setDrawColor(c); },
     lineWidth(w) { doc.setLineWidth(w); },
     dash(on) { if (on) doc.setLineDashPattern([0.35, 0.9], 0); else doc.setLineDashPattern([], 0); },
     rect(x, y, w, h, mode) { doc.rect(x, y, w, h, mode); },
-    fillRect(x, y, w, h, c) { doc.setFillColor(c); doc.rect(x, y, w, h, 'F'); },
     line(x1, y1, x2, y2) { doc.line(x1, y1, x2, y2); },
     circle(x, y, r) { doc.circle(x, y, r, 'S'); },
     text(s, x, y, align) { doc.text(clean(s), x, y, { align: align || 'left' }); },
@@ -645,7 +641,6 @@ function drawBon(r, d) {
     while (r.width(t) > c.w - 4 && z > min) { z -= 0.25; r.font(z, bold); }
     r.textColor(color); r.text(t, c.x + c.w / 2, vc(c, z), 'center');
   };
-  const fmtDate = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m ? `${m[3]} / ${m[2]} / ${m[1]}` : ''; };
 
   /* En-tête */
   const rowH2 = RY[2] - RY[0];
@@ -712,7 +707,7 @@ function drawBon(r, d) {
   J.forEach((j, i) => {
     const y = y0 + (i + 1) * rh;
     [[xD, wD], [xH1, wH], [xH2, wH], [xDu, wDu]].forEach(([x, w]) => box({ x, y, w, h: rh }));
-    ctr(fmtDate(j.date).replace(/ /g, ''), xD, y, wD, 10, true, INK);
+    ctr(fmtShort(j.date), xD, y, wD, 10, true, INK);
     ctr(plage(j.a1, j.d1), xH1, y, wH, 10, true, INK);
     ctr(plage(j.a2, j.d2), xH2, y, wH, 10, true, INK);
     ctr(fmtMin(jourMin(j)), xDu, y, wDu, 10, false, INK);
@@ -764,7 +759,7 @@ function drawBon(r, d) {
     r.font(L.size, false); r.textColor(INK);
     L.lines.forEach((t, i) => r.text(t, i === 0 ? g.x + first : g.x, g.y0 + i * L.pitch, 'left'));
   }
-  const sigBox = (c0, title, name, src, bold) => {
+  const sigBox = (c0, title, name, src) => {
     const b = C(c0, 43, c0 + 3, 48); box(b);
     const hh = C(c0, 43, c0 + 3, 43); let s = 9; r.font(s, true);
     while (r.width(title) > b.w - 2 && s > 6.5) { s -= 0.25; r.font(s, true); }
@@ -781,13 +776,6 @@ function drawBon(r, d) {
   };
   sigBox(4, 'Nom et signature du technicien', d.techNom || '', d.sigTech);
   sigBox(8, 'Nom en majuscule et signature du client', String(d.clientNom || '').toUpperCase(), d.sigClient);
-}
-function durStr(a, b) {
-  if (!a || !b) return '';
-  const [h1, m1] = a.split(':').map(Number), [h2, m2] = b.split(':').map(Number);
-  const m = (h2 * 60 + m2) - (h1 * 60 + m1);
-  if (!(m >= 0)) return '';
-  return m >= 60 ? `${Math.floor(m / 60)} h ${pad2(m % 60)}` : `${m} min`;
 }
 
 /* ---------- Formulaire ---------- */
@@ -851,12 +839,12 @@ function onChange() {
   updateDur();
   checkFit();
   clearTimeout(saveT);
-  saveT = setTimeout(() => {
-    const ok = store.set(KEY.draft, S);
-    const d = new Date();
-    stateEl.classList.toggle('bad', !ok);
-    stateEl.textContent = ok ? `Brouillon enregistré sur ce téléphone à ${pad2(d.getHours())}:${pad2(d.getMinutes())}.` : 'Brouillon non enregistré : le stockage du navigateur est bloqué ou plein.';
-  }, 350);
+  saveT = setTimeout(saveDraft, 350);
+}
+function saveDraft() {
+  const ok = store.set(KEY.draft, S), d = new Date();
+  stateEl.classList.toggle('bad', !ok);
+  stateEl.textContent = ok ? `Brouillon enregistré sur ce téléphone à ${pad2(d.getHours())}:${pad2(d.getMinutes())}.` : 'Brouillon non enregistré : la mémoire du téléphone est pleine ou bloquée.';
 }
 const f = $('#f');
 f.addEventListener('submit', e => e.preventDefault());
@@ -868,7 +856,7 @@ const onInput = e => {
   else setP(S, el.dataset.bind, el.value);
   if (el.dataset.bind === 'jours.0.date') { S.date = el.value; if (S.numAuto) refreshNum(); }
   if (el.dataset.bind === 'num') { S.numAuto = false; $('#numAuto').hidden = false; }
-  else if (S.numAuto && (el.dataset.bind === 'date' || el.dataset.bind === 'client.nom')) refreshNum();
+  else if (S.numAuto && el.dataset.bind === 'client.nom') refreshNum();
   if (el.dataset.bind === 'clientNom') S.nomAuto = false;
   else if (el.dataset.bind === 'client.contact' && syncNom()) $('#clientNom').value = S.clientNom;
   if (el.dataset.bind === 'types.bc') $('#subBc').classList.toggle('on', el.checked);
@@ -930,6 +918,28 @@ $('#numAuto').addEventListener('click', () => { S.numAuto = true; refreshNum(); 
 $('#copyAddr').addEventListener('click', () => { S.fact = { ...S.client }; toDOM(); onChange(); });
 
 /* ---------- Signatures ---------- */
+const SIG_W = 600, SIG_H = 240; // taille maximale gardée : assez fine pour le PDF, légère pour la mémoire du téléphone
+function scaledPNG(src, sx, sy, sw, sh) {
+  const z = Math.min(1, SIG_W / sw, SIG_H / sh), t = document.createElement('canvas');
+  t.width = Math.max(1, Math.round(sw * z)); t.height = Math.max(1, Math.round(sh * z));
+  const tc = t.getContext('2d'); tc.fillStyle = '#fff'; tc.fillRect(0, 0, t.width, t.height); tc.imageSmoothingQuality = 'high';
+  tc.drawImage(src, sx, sy, sw, sh, 0, 0, t.width, t.height);
+  // 4 nuances seulement entre le blanc et l'encre : même rendu à l'œil, image environ 3 fois plus légère
+  const img = tc.getImageData(0, 0, t.width, t.height), p = img.data, ink = [0x14, 0x28, 0x4b];
+  for (let i = 0; i < p.length; i += 4) {
+    const a = Math.round(Math.max(0, Math.min(1, (255 - p[i + 1]) / (255 - ink[1]))) * 3) / 3;
+    for (let k = 0; k < 3; k++) p[i + k] = Math.round(255 + (ink[k] - 255) * a);
+    p[i + 3] = 255;
+  }
+  tc.putImageData(img, 0, 0);
+  return t.toDataURL('image/png');
+}
+// signature mémorisée avec une version précédente : réduite une fois à la même taille
+async function shrinkSig(url) {
+  const im = await loadImg(url);
+  if (!im || (im.naturalWidth <= SIG_W && im.naturalHeight <= SIG_H)) return url;
+  return scaledPNG(im, 0, 0, im.naturalWidth, im.naturalHeight);
+}
 function makePad(canvas, onEnd) {
   const ctx = canvas.getContext('2d'); let strokes = [], cur = null, dpr = 1;
   const INKC = '#14284b';
@@ -966,9 +976,7 @@ function makePad(canvas, onEnd) {
       const W = canvas.width, H = canvas.height, m = 10 * dpr;
       const sx = Math.max(0, Math.floor(x0 * W - m)), sy = Math.max(0, Math.floor(y0 * H - m));
       const sw = Math.min(W - sx, Math.ceil((x1 - x0) * W + 2 * m)), sh = Math.min(H - sy, Math.ceil((y1 - y0) * H + 2 * m));
-      const t = document.createElement('canvas'); t.width = Math.max(1, sw); t.height = Math.max(1, sh);
-      const tc = t.getContext('2d'); tc.fillStyle = '#fff'; tc.fillRect(0, 0, t.width, t.height); tc.drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
-      return t.toDataURL('image/png');
+      return scaledPNG(canvas, sx, sy, Math.max(1, sw), Math.max(1, sh));
     }
   };
 }
@@ -1175,7 +1183,6 @@ function ask(title, text, ok) {
 $('#btnSet').addEventListener('click', () => { settingsToDOM(); open('#dlgSet'); });
 
 /* ---------- Historique ---------- */
-const fmtShort = iso => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m ? `${m[3]}/${m[2]}/${m[1]}` : ''; };
 function renderHist() {
   const ul = $('#hList');
   if (!hist.length) { ul.innerHTML = '<li class="empty">Aucun bon enregistré pour le moment. Un bon apparaît ici dès que tu enregistres son PDF.</li>'; return; }
@@ -1218,7 +1225,7 @@ const withCode = (e, code) => Object.assign(new Error((e && e.message) || code),
 // iPhone / iPad : Apple Mail ignore l'objet transmis par le partage (limite d'iOS)
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 let canShareFiles = false;
-try { canShareFiles = HOSTED && !!navigator.canShare && navigator.canShare({ files: [new File(['x'], 'a.pdf', { type: 'application/pdf' })] }); } catch (e) { canShareFiles = false; }
+try { canShareFiles = !!navigator.canShare && navigator.canShare({ files: [new File(['x'], 'a.pdf', { type: 'application/pdf' })] }); } catch (e) { canShareFiles = false; }
 const MAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const mailList = v => String(v || '').split(/[;,\s]+/).map(x => x.trim()).filter(x => MAIL_RE.test(x));
 const clientMails = () => mailList(S.client && S.client.mail).slice(0, 3);
@@ -1311,20 +1318,10 @@ async function buildPdf() {
   return doc.output('blob');
 }
 const fileName = () => `Bon_${String(S.num || 'sans_numero').replace(/[^A-Za-z0-9-]+/g, '_')}.pdf`;
-const getDownloads = async () => { try { return (window.claude && window.claude.use) ? await window.claude.use('downloads') : null; } catch (e) { return null; } };
-async function saveFile(blob, name) {
-  if (!HOSTED) {
-    const dl = await getDownloads();
-    if (!dl) throw Object.assign(new Error('nodl'), { code: 'nodl' });
-    await dl.save({ filename: name, data: blob }); return;
-  }
+function saveFile(blob, name) {
   const url = URL.createObjectURL(blob), a = document.createElement('a');
   a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
-}
-async function shareFile(blob, name, parts) {
-  try { await navigator.share({ files: [new File([blob], name, { type: 'application/pdf' })], title: parts.subject, text: parts.body }); }
-  catch (e) { throw withCode(e, e && e.name === 'AbortError' ? 'declined' : 'share'); }
 }
 function mailParts() {
   const d = tech(), J = joursOf(d), f1 = fmtShort(J[0].date), f2 = fmtShort(J[J.length - 1].date), dur = fmtMin(totalMin(d));
@@ -1340,18 +1337,19 @@ function errText(e) {
   const c = e && e.code;
   if (c === 'declined') return 'Action annulée. Tu peux relancer quand tu veux.';
   if (c === 'nolib') return 'Le module PDF n\'a pas pu se charger. Vérifie la connexion puis recharge la page.';
-  if (c === 'nodl') return 'L\'enregistrement du fichier n\'est pas disponible dans cette vue. Ouvre ce bon dans l\'application Claude ou dans le navigateur de ton téléphone.';
-  if (c === 'rate_limited') return 'Une demande d\'enregistrement est déjà ouverte. Réponds-y ou patiente un instant.';
   if (c === 'share') return `Le menu de partage ne s'est pas ouvert${e.orig ? ' (' + e.orig + ')' : ''}. Touche encore « Envoyer avec ma messagerie ». Si ça recommence, utilise « Enregistrer le PDF » et joins-le à ton mail.`;
   return 'L\'opération n\'a pas pu aboutir' + (c ? ` (${c})` : '') + '.';
 }
-function commit(kind) {
+function commit() {
   if (!S.tarifsSnap && clients.tarifs) S.tarifsSnap = JSON.parse(JSON.stringify(clients.tarifs)); // prix en vigueur au moment du bon
   S.techNom = tech().techNom; S.savedSnap = core(S); store.set(KEY.draft, S);
   const prev = hist.find(h => h.id === S.id), entry = { ...JSON.parse(JSON.stringify(S)), savedAt: Date.now() };
   if (prev && prev.sentAt) entry.sentAt = prev.sentAt; // conservé pour les anciens bons marqués « envoyés »
   hist = [entry, ...hist.filter(h => h.id !== S.id)].slice(0, 40);
-  if (!store.set(KEY.hist, hist)) { hist = hist.slice(0, 10); store.set(KEY.hist, hist); }
+  if (!store.set(KEY.hist, hist)) {
+    hist = hist.slice(0, 10); store.set(KEY.hist, hist);
+    stateEl.classList.add('bad'); stateEl.textContent = 'Mémoire du téléphone pleine : seuls les 10 derniers bons sont gardés dans « Bons enregistrés ».';
+  }
 }
 function mailHref() {
   const to = $('#mailTo').value.trim().replace(/[\s?&#]/g, '');
@@ -1367,66 +1365,63 @@ function showAfter(kind) {
   $('#after').hidden = false; $('#btnFinish').hidden = false;
   $('#after').scrollIntoView({ block: 'nearest' });
 }
-async function run(kind) {
-  if (missing().length) { say('Bon incomplet : ferme l\'aperçu et remplis les champs obligatoires (marqués d\'une étoile).'); return; }
+const blocked = () => { if (!missing().length) return false; say('Bon incomplet : ferme l\'aperçu et remplis les champs obligatoires (marqués d\'une étoile).'); return true; };
+async function savePdf() {
+  if (blocked()) return;
   setBusy(true); say('');
-  try {
-    const blob = await getPdf(), name = fileName();
-    if (kind === 'share') await shareFile(blob, name, mailParts());
-    else await saveFile(blob, name);
-    commit('saved'); showAfter(kind === 'share' ? 'shared' : 'saved');
-  } catch (e) { say(errText(e)); }
+  try { saveFile(await getPdf(), fileName()); commit(); showAfter('saved'); }
+  catch (e) { say(errText(e)); }
   finally { setBusy(false); }
 }
-$('#btnSave').addEventListener('click', () => run('save'));
+$('#btnSave').addEventListener('click', savePdf);
 // copie immédiate (sans attente), pour rester dans le toucher qui ouvre ensuite le menu de partage
 function copyNow(t) {
-  let ok = false;
   try {
     const ta = document.createElement('textarea');
     ta.value = t; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px';
     ($('#dlgPrev[open]') || document.body).appendChild(ta); // hors de l'aperçu ouvert, la page est inactive : la zone doit être dedans
     ta.focus(); ta.select(); ta.setSelectionRange(0, t.length);
-    ok = document.execCommand('copy'); ta.remove();
-  } catch (e) { ok = false; }
-  if (!ok && navigator.clipboard) navigator.clipboard.writeText(t).catch(() => {});
-  return ok;
+    const ok = document.execCommand('copy'); ta.remove(); return ok;
+  } catch (e) { return false; }
 }
+const copyText = t => (copyNow(t) ? Promise.resolve(true) : navigator.clipboard ? navigator.clipboard.writeText(t).then(() => true, () => false) : Promise.resolve(false));
+const flashCopied = (btn, ok, fail = 'Non copiée') => { btn.textContent = ok ? 'Copiée' : fail; setTimeout(() => { btn.textContent = 'Copier'; }, 1500); };
 function shareNow() {
-  if (missing().length) { say('Bon incomplet : ferme l\'aperçu et remplis les champs obligatoires (marqués d\'une étoile).'); return; }
+  if (blocked()) return;
   if (!pdfBlob) { say('Le PDF se prépare, réessaie dans un instant.'); return; }
   say('');
   const p = mailParts();
-  const cm = clientMails(); if (cm.length && copyNow(cm.join('; '))) { const b = $('#cpClient'); b.textContent = 'Copiée'; setTimeout(() => { b.textContent = 'Copier'; }, 1500); }
+  const cm = clientMails(); if (cm.length) copyText(cm.join('; ')).then(ok => { if (ok) flashCopied($('#cpClient'), true); });
   let sp;
   try { sp = navigator.share({ files: [new File([pdfBlob], fileName(), { type: 'application/pdf' })], title: p.subject, text: p.body }); }
   catch (e) { say(errText(withCode(e, 'share'))); return; }
   // le bon est gardé dans « Bons enregistrés » tout de suite : certains téléphones rechargent l'appli au retour de la messagerie
-  commit('saved'); setBusy(true);
+  commit(); setBusy(true);
   Promise.resolve(sp).then(() => showAfter('shared'), e => say(errText(withCode(e, e && e.name === 'AbortError' ? 'declined' : 'share'))))
     .then(() => setBusy(false));
 }
 $('#btnShare').addEventListener('click', shareNow);
-async function copyTo(btn, text) {
-  try { await navigator.clipboard.writeText(text); btn.textContent = 'Copiée'; } catch (e) { btn.textContent = 'Non copiée'; }
-  setTimeout(() => { btn.textContent = 'Copier'; }, 1500);
-}
-$('#cpClient').addEventListener('click', e => copyTo(e.currentTarget, clientMails().join('; ')));
+$('#cpClient').addEventListener('click', e => { const b = e.currentTarget; copyText(clientMails().join('; ')).then(ok => flashCopied(b, ok)); });
 $('#mailTo').addEventListener('input', () => { settings.email = $('#mailTo').value; saveSettings(); $('#mailLink').href = mailHref(); });
-$('#copyMail').addEventListener('click', async () => {
+$('#copyMail').addEventListener('click', () => {
   const v = $('#mailTo').value.trim(); if (!v) return;
-  try { await navigator.clipboard.writeText(v); $('#copyMail').textContent = 'Copiée'; } catch (e) { $('#mailTo').select(); $('#copyMail').textContent = 'Sélectionnée'; }
-  setTimeout(() => { $('#copyMail').textContent = 'Copier'; }, 1500);
+  copyText(v).then(ok => { if (!ok) $('#mailTo').select(); flashCopied($('#copyMail'), ok, 'Sélectionnée'); });
 });
 $('#btnFinish').addEventListener('click', () => { $('#dlgPrev').close(); newBon(); });
 /* ---------- Démarrage ---------- */
 if (!S.sigTech && settings.sigTech) S.sigTech = settings.sigTech;
-if (!settings.email) settings.email = DEFAULT_MAIL;
 buildIndex(); setupAC('client'); setupAC('fact');
 if (!S.num) S.num = computeNum(S);
 toDOM(); sigT.sync(); sigC.sync(); updateClState(); syncButtons();
-if (HOSTED && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
-window.addEventListener('beforeunload', () => store.set(KEY.draft, S));
+if (settings.sigTech) shrinkSig(settings.sigTech).then(u => {
+  if (u === settings.sigTech) return;
+  if (S.sigTech === settings.sigTech) { const clean = !isDirty(); S.sigTech = u; if (clean) S.savedSnap = core(S); store.set(KEY.draft, S); }
+  settings.sigTech = u; saveSettings(); sigT.sync();
+});
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+const persist = () => { clearTimeout(saveT); store.set(KEY.draft, S); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
+window.addEventListener('pagehide', persist); window.addEventListener('beforeunload', persist);
 })();
 </script>
 
