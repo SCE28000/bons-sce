@@ -222,6 +222,7 @@ ul.h-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;
           <label class="chip"><input type="checkbox" data-bind="types.regie"><span>En régie</span></label>
           <label class="chip"><input type="checkbox" data-bind="types.bc" id="tBc"><span>Selon BC client</span></label>
           <label class="chip"><input type="checkbox" data-bind="types.garantie"><span>Garantie</span></label>
+          <label class="chip"><input type="checkbox" data-bind="types.depannage"><span>Dépannage</span></label>
           <label class="chip"><input type="checkbox" data-bind="types.contrat"><span>Selon contrat de maintenance</span></label>
           <label class="chip"><input type="checkbox" data-bind="types.autre" id="tAutre"><span>Autre</span></label>
         </div></div>
@@ -406,7 +407,7 @@ const chefMail = () => CHEFS[svc()] || '';
 const blank = () => withNum({
   id: uid(), num: '', numAuto: true, date: todayISO(),
   client: blankAddr(), fact: blankAddr(), objet: '',
-  types: { offre: false, regie: false, bc: false, garantie: false, contrat: false, autre: false },
+  types: { offre: false, regie: false, bc: false, garantie: false, depannage: true, contrat: false, autre: false },
   bcNum: '', autreTxt: '', jours: [blankJour(todayISO())], zone: '', zoneAuto: false, qteDep: '1',
   lignes: Array.from({ length: 5 }, () => ({ q: '', art: '', desc: '', serie: '' })),
   travaux: '', termine: '', reste: '', clientNom: '', nomAuto: false, sigClient: '',
@@ -435,6 +436,7 @@ function load(saved) {
   if (isObj(saved) && !(Array.isArray(saved.jours) && saved.jours.length)) o.jours = [{ ...blankJour(o.date), a1: saved.arrivee || '', d1: saved.depart || '' }];
   if (o.jours[0].date) o.date = o.jours[0].date; else o.jours[0].date = o.date;
   if (isObj(saved) && !ETATS.includes(saved.etat)) o.etat = saved.savedSnap ? 'enregistre' : isBlank(o) ? 'vierge' : 'commence';
+  if (isObj(saved) && !(isObj(saved.types) && 'depannage' in saved.types) && !(o.etat === 'vierge' && isBlank(o))) o.types.depannage = false;
   return o;
 }
 let S = load(store.get(KEY.draft, null));
@@ -710,6 +712,7 @@ function drawBon(r, d) {
     c = C(7, 12, 11, 12); yc = c.y + c.h / 2; cb(c.x + 1.8, yc, t.bc); lab('Selon BC client :', { ...c, x: c.x + 4.6 }, 8);
     { const x1 = c.x + 4.6 + 1.8 + 24; under(x1, c.x + c.w - 2, c.y + c.h - 1.4); val(d.bcNum, x1 + 1, c, 8.5, c.x + c.w - 3 - x1 - 1); }
     c = C(7, 13, 11, 13); cb(c.x + 1.8, c.y + c.h / 2, t.garantie); lab('Garantie', { ...c, x: c.x + 4.6 }, 8);
+    cb(c.x + c.w * 0.5, c.y + c.h / 2, t.depannage); lab('Dépannage', { ...c, x: c.x + c.w * 0.5 + 2.8 + 1.8 }, 8);
     c = C(7, 14, 11, 14); cb(c.x + 1.8, c.y + c.h / 2, t.contrat); lab('Selon contrat de maintenance', { ...c, x: c.x + 4.6 }, 8);
     c = C(7, 15, 11, 15); cb(c.x + 1.8, c.y + c.h / 2, t.autre); lab('Autre :', { ...c, x: c.x + 4.6 }, 8);
     { const x1 = c.x + 4.6 + 1.8 + 10; under(x1, c.x + c.w - 2, c.y + c.h - 1.4); val(d.autreTxt, x1 + 1, c, 8.5, c.x + c.w - 3 - x1 - 1); } }
@@ -1024,13 +1027,14 @@ const sigC = sigField($('#sigClient'), () => S.sigClient, v => { S.sigClient = v
 /* ---------- Réglages ---------- */
 function saveSettings() { store.set(KEY.set, settings); }
 const stTech = $('#stTech'), stMail = $('#stMail'), stInit = $('#stInit');
-function settingsToDOM() { stTech.value = settings.tech; stMail.value = settings.email; stInit.value = settings.init; $('#stSvc').value = svc(); $('#svcMsg').hidden = !!svc(); updateClState(); }
+function settingsToDOM() { stTech.value = settings.tech; stMail.value = settings.email; stInit.value = settings.init; $('#stSvc').value = svc(); $('#svcMsg').hidden = !!svc(); markSvc(); updateClState(); }
+function markSvc() { const f = $('#stSvc').closest('.fld'); if (f) f.classList.toggle('miss', !svc()); }
 stTech.addEventListener('input', () => { settings.tech = stTech.value; S.techNom = stTech.value; saveSettings(); refreshNum(); onChange(); });
 stMail.addEventListener('input', () => { settings.email = stMail.value; saveSettings(); });
-$('#stSvc').addEventListener('change', () => { settings.service = $('#stSvc').value; saveSettings(); $('#svcMsg').hidden = !!svc(); refreshNum(); syncButtons(); onChange(); });
+$('#stSvc').addEventListener('change', () => { settings.service = $('#stSvc').value; saveSettings(); $('#svcMsg').hidden = !!svc(); markSvc(); refreshNum(); syncButtons(); onChange(); });
 function askService() {
   settingsToDOM(); open('#dlgSet');
-  const f = $('#stSvc').closest('.fld'); if (f) f.classList.add('miss');
+  markSvc();
   try { $('#stSvc').focus(); } catch (e) {}
 }
 $('#dlgSet').addEventListener('close', () => {
@@ -1327,8 +1331,8 @@ function jourChecks(s) {
 const missing = () => REQUIRED.flatMap(r => (r.jours ? jourChecks(S) : r.ok(S) ? [] : [r]));
 function markMissing() {
   $$('.fld.miss').forEach(e => e.classList.remove('miss'));
-  if (!showMiss) return;
-  missing().forEach(r => { const el = $(r.sel), f = el && el.closest('.fld'); if (f) f.classList.add('miss'); });
+  if (showMiss) missing().forEach(r => { const el = $(r.sel), f = el && el.closest('.fld'); if (f) f.classList.add('miss'); });
+  markSvc();
 }
 function goTo(sel) {
   if (sel === '#stSvc') { askService(); return; }
