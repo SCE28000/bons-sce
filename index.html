@@ -78,7 +78,7 @@ h1{margin:0;font:700 28px/1.05 var(--font-display);text-transform:uppercase;lett
 .g3{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:12px;grid-column:1/-1}
 .fld{display:flex;flex-direction:column;gap:4px;min-width:0}
 label,.lbl{font:600 13px var(--font-display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
-input[type=text],input[type=tel],input[type=date],input[type=time],input[type=email],input[type=number],input:not([type]),textarea{
+input[type=text],input[type=tel],input[type=date],input[type=time],input[type=email],input[type=number],input:not([type]),textarea,select{
   width:100%;min-width:0;height:46px;padding:0 12px;border:1px solid var(--line-strong);border-radius:4px;background:var(--field);color:var(--ink);font:500 16px var(--font-body)}
 textarea{height:auto;min-height:120px;padding:10px 12px;resize:vertical;line-height:1.4}
 input[readonly]{background:transparent;border-style:dashed;color:var(--ink)}
@@ -89,13 +89,13 @@ input::placeholder,textarea::placeholder{color:var(--muted);opacity:.7}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-size:17px}
 .btn.small{min-height:46px;padding:0 12px;font-size:14px}
 .btn[disabled]{opacity:.5;cursor:default}
-.addr{display:flex;gap:10px;align-items:center;justify-content:space-between}.addr span{min-width:0;overflow-wrap:anywhere;font-size:14px}
+.addr{display:flex;gap:10px;align-items:center;justify-content:space-between}.addr span{min-width:0;overflow-wrap:anywhere;font-size:14px;white-space:pre-line}
 .hint{margin:0;font-size:13px;color:var(--muted)}
 .hint.warn{color:var(--warn);font-weight:600}
 .req::after{content:"\00a0*";color:var(--bad);font-weight:700}
 .star-t{color:var(--bad)}
 .fld.miss>label,.fld.miss>.lbl,.fld.miss .lblrow label{color:var(--bad)}
-.fld.miss input,.fld.miss textarea,.fld.miss canvas.pad,.fld.miss .paper{border-color:var(--bad);box-shadow:0 0 0 1px var(--bad)}
+.fld.miss input,.fld.miss select,.fld.miss textarea,.fld.miss canvas.pad,.fld.miss .paper{border-color:var(--bad);box-shadow:0 0 0 1px var(--bad)}
 .fld.miss canvas.pad{border-style:solid}
 .fld.miss .zones{outline:2px solid var(--bad);outline-offset:3px;border-radius:4px}
 
@@ -200,7 +200,7 @@ ul.h-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;
     <div class="fld"><label for="num">N° du bon</label><input id="num" data-bind="num" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
     <button class="btn small" type="button" id="numAuto" hidden>Régénérer</button>
   </div>
-  <p class="hint hint-num">Créé avec la date, le client et l'ordre du jour. Il se met à jour tout seul tant que tu ne le modifies pas.</p>
+  <p class="hint hint-num">Créé avec la date, le client, tes initiales, l'ordre du jour et ton service. Il se met à jour tout seul tant que tu ne le modifies pas.</p>
   <p class="hint" id="reqNote">Les champs marqués d'une étoile <b class="star-t">*</b> sont obligatoires pour l'aperçu et le PDF.</p>
   <p class="state" id="state" role="status">Brouillon enregistré sur ce téléphone.</p>
 
@@ -313,8 +313,10 @@ ul.h-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;
 <dialog id="dlgSet" aria-label="Réglages"><div class="dlg">
   <div class="dlg-h"><h2>Réglages</h2><button class="btn small" type="button" data-close>Fermer</button></div>
   <div class="dlg-b">
+    <p class="msg" id="svcMsg" hidden>Choisis ton service ci-dessous : il est obligatoire pour créer et envoyer des bons.</p>
     <div class="fld"><label for="stTech">Nom du technicien</label><input id="stTech" type="text" placeholder="Ex. Jean Dupont"></div>
     <div class="fld"><label for="stInit">Initiales dans le n° de bon</label><input id="stInit" type="text" maxlength="3" autocapitalize="characters" placeholder="Ex. JA"><p class="hint">Évite les doublons de numéros entre techniciens. Si le champ est vide, elles viennent du nom.</p></div>
+    <div class="fld"><label for="stSvc" class="req">Service</label><select id="stSvc"><option value="">Choisis ton service</option><option value="AV">AV – Audiovisuel</option><option value="EL">EL – Électricité</option><option value="GC">GC – Génie climatique</option><option value="GT">GT – GTC / GTB</option><option value="IN">IN – Industrie</option><option value="PV">PV – Photovoltaïque</option><option value="SE">SE – Sûreté</option></select><p class="hint">Obligatoire pour créer un bon. Son code est ajouté à la fin du n° de bon, et ton chef de service est ajouté aux adresses du mail.</p></div>
     <div class="fld"><label for="stMail">Adresse e-mail de réception (facultatif)</label><input id="stMail" type="email" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="prenom.nom@exemple.fr"><p class="hint">Sert à pré-remplir le destinataire du lien « Ouvrir ma messagerie », quand tu enregistres le PDF sur un ordinateur.</p></div>
     <div class="fld"><span class="lbl">Liste clients</span>
       <p class="hint" id="clState">Aucune liste importée.</p>
@@ -379,7 +381,7 @@ function computeNum(s) {
     const n = parseInt(String(h.num).slice(prefix.length), 10);
     if (n > max) max = n;
   }
-  return prefix + pad2(max + 1);
+  return prefix + pad2(max + 1) + (svc() ? '-' + svc() : '');
 }
 const withNum = o => { o.num = computeNum(o); return o; };
 function refreshNum() {
@@ -395,7 +397,12 @@ const jourMin = j => minOf(j.a1, j.d1) + minOf(j.a2, j.d2);
 const fmtMin = m => (m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` : m ? `${m} min` : '');
 const joursOf = d => (d && Array.isArray(d.jours) && d.jours.length ? d.jours.slice(0, MAXJ) : [{ ...blankJour(d && d.date), a1: (d && d.arrivee) || '', d1: (d && d.depart) || '' }]);
 const totalMin = d => joursOf(d).reduce((a, j) => a + jourMin(j), 0);
-let settings = Object.assign({ tech: '', init: '', email: '', sigTech: '' }, store.get(KEY.set, {}));
+let settings = Object.assign({ tech: '', init: '', email: '', service: '', sigTech: '' }, store.get(KEY.set, {}));
+/* ---------- Service du technicien : obligatoire, ajouté au n° de bon, et son chef de service est ajouté aux adresses du mail ---------- */
+const SERVICES = { AV: 'Audiovisuel', EL: 'Électricité', GC: 'Génie climatique', GT: 'GTC / GTB', IN: 'Industrie', PV: 'Photovoltaïque', SE: 'Sûreté' };
+const CHEFS = { IN: 'f.copin@sce28.fr', AV: 'g.mohier@sce28.fr', EL: 'g.mohier@sce28.fr', GC: 'g.mohier@sce28.fr', GT: 'g.mohier@sce28.fr', PV: 'g.mohier@sce28.fr', SE: 'g.mohier@sce28.fr' };
+const svc = () => (Object.prototype.hasOwnProperty.call(SERVICES, settings.service) ? settings.service : '');
+const chefMail = () => CHEFS[svc()] || '';
 const blank = () => withNum({
   id: uid(), num: '', numAuto: true, date: todayISO(),
   client: blankAddr(), fact: blankAddr(), objet: '',
@@ -403,7 +410,7 @@ const blank = () => withNum({
   bcNum: '', autreTxt: '', jours: [blankJour(todayISO())], zone: '', zoneAuto: false, qteDep: '1',
   lignes: Array.from({ length: 5 }, () => ({ q: '', art: '', desc: '', serie: '' })),
   travaux: '', termine: '', reste: '', clientNom: '', nomAuto: false, sigClient: '',
-  sigTech: settings.sigTech || '', techNom: settings.tech || '', savedSnap: '', tarifsSnap: null
+  sigTech: settings.sigTech || '', techNom: settings.tech || '', savedSnap: '', tarifsSnap: null, etat: 'vierge'
 });
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 function merge(base, saved) {
@@ -418,18 +425,31 @@ function merge(base, saved) {
   return base;
 }
 let hist = store.get(KEY.hist, []);
+const core = s => JSON.stringify({ ...s, savedSnap: '', id: '' });
+const isBlank = s => { const b = blank(); const strip = x => JSON.stringify({ ...x, savedSnap: '', id: '', num: '', numAuto: true, date: '', sigTech: '', techNom: '', etat: '', jours: (x.jours || []).map(j => ({ ...j, date: '' })) }); return strip(s) === strip(b); };
+const ETATS = ['vierge', 'commence', 'enregistre', 'envoye'];
 // Bons enregistrés avant les jours d'intervention : leurs heures deviennent la 1re plage du jour 1
+// Bons enregistrés avant l'état interne : état déduit (enregistré s'il a été enregistré, vierge seulement s'il est vide)
 function load(saved) {
   const o = merge(blank(), saved);
   if (isObj(saved) && !(Array.isArray(saved.jours) && saved.jours.length)) o.jours = [{ ...blankJour(o.date), a1: saved.arrivee || '', d1: saved.depart || '' }];
   if (o.jours[0].date) o.date = o.jours[0].date; else o.jours[0].date = o.date;
+  if (isObj(saved) && !ETATS.includes(saved.etat)) o.etat = saved.savedSnap ? 'enregistre' : isBlank(o) ? 'vierge' : 'commence';
   return o;
 }
 let S = load(store.get(KEY.draft, null));
-const core = s => JSON.stringify({ ...s, savedSnap: '', id: '' });
-const isBlank = s => { const b = blank(); const strip = x => JSON.stringify({ ...x, savedSnap: '', id: '', num: '', numAuto: true, date: '', sigTech: '', techNom: '', jours: (x.jours || []).map(j => ({ ...j, date: '' })) }); return strip(s) === strip(b); };
 const isDirty = () => core(S) !== S.savedSnap;
 const tech = () => ({ ...S, techNom: settings.tech || S.techNom });
+/* Date d'un bon vierge : elle suit le jour, à l'ouverture et à la reprise de l'appli.
+   Vierge = jamais commencé, jamais enregistré, absent des bons enregistrés et sans aucune donnée. Dans le doute, la date est gardée. */
+const isVierge = s => s.etat === 'vierge' && !s.savedSnap && !hist.some(h => h.id === s.id) && isBlank(s);
+function refreshBlankDate() {
+  const t = todayISO();
+  if (S.jours.length !== 1 || S.jours[0].date === t || !isVierge(S)) return;
+  S.jours[0].date = t; S.date = t; refreshNum();
+  const el = $('#j0-date'); if (el) el.value = t;
+  store.set(KEY.draft, S);
+}
 
 /* ---------- Mise en page du bon (mm), calquée sur le carnet Excel ---------- */
 const PT = 0.3528, PW = 210, PH = 297, MG = 10, CW = (PW - 2 * MG) / 12;
@@ -835,6 +855,7 @@ function checkFit() {
 let saveT = 0, showMiss = false;
 const stateEl = $('#state');
 function onChange() {
+  if (S.etat === 'vierge' && !isBlank(S)) S.etat = 'commence';
   if (showMiss) markMissing();
   updateDur();
   checkFit();
@@ -851,6 +872,7 @@ f.addEventListener('submit', e => e.preventDefault());
 const onInput = e => {
   const el = e.target;
   if (!el.dataset || !el.dataset.bind) return;
+  if (S.etat === 'vierge') S.etat = 'commence'; // même une date changée à la main compte
   if (el.type === 'checkbox') setP(S, el.dataset.bind, el.checked);
   else if (el.type === 'radio') { if (el.checked) setP(S, el.dataset.bind, el.value); }
   else setP(S, el.dataset.bind, el.value);
@@ -1002,9 +1024,19 @@ const sigC = sigField($('#sigClient'), () => S.sigClient, v => { S.sigClient = v
 /* ---------- Réglages ---------- */
 function saveSettings() { store.set(KEY.set, settings); }
 const stTech = $('#stTech'), stMail = $('#stMail'), stInit = $('#stInit');
-function settingsToDOM() { stTech.value = settings.tech; stMail.value = settings.email; stInit.value = settings.init; updateClState(); }
+function settingsToDOM() { stTech.value = settings.tech; stMail.value = settings.email; stInit.value = settings.init; $('#stSvc').value = svc(); $('#svcMsg').hidden = !!svc(); updateClState(); }
 stTech.addEventListener('input', () => { settings.tech = stTech.value; S.techNom = stTech.value; saveSettings(); refreshNum(); onChange(); });
 stMail.addEventListener('input', () => { settings.email = stMail.value; saveSettings(); });
+$('#stSvc').addEventListener('change', () => { settings.service = $('#stSvc').value; saveSettings(); $('#svcMsg').hidden = !!svc(); refreshNum(); syncButtons(); onChange(); });
+function askService() {
+  settingsToDOM(); open('#dlgSet');
+  const f = $('#stSvc').closest('.fld'); if (f) f.classList.add('miss');
+  try { $('#stSvc').focus(); } catch (e) {}
+}
+$('#dlgSet').addEventListener('close', () => {
+  if (svc()) return;
+  stateEl.classList.add('bad'); stateEl.textContent = 'Choisis ton service dans les Réglages : il est obligatoire pour créer un bon.';
+});
 stInit.addEventListener('input', () => { settings.init = stInit.value.toUpperCase().replace(/[^A-Z]/g, ''); stInit.value = settings.init; saveSettings(); refreshNum(); onChange(); });
 $('#stSigDel').addEventListener('click', () => { settings.sigTech = ''; saveSettings(); S.sigTech = ''; sigT.reset(); onChange(); $('#stSigDel').textContent = 'Signature supprimée'; setTimeout(() => { $('#stSigDel').textContent = 'Supprimer ma signature mémorisée'; }, 1800); });
 
@@ -1213,6 +1245,7 @@ function newBon() {
   stateEl.classList.remove('bad'); stateEl.textContent = 'Nouveau bon prêt.'; window.scrollTo(0, 0);
 }
 $('#btnNew').addEventListener('click', async () => {
+  if (!svc()) { askService(); return; }
   if (isDirty() && !isBlank(S) && !(await ask('Commencer un nouveau bon ?', 'Le bon en cours n\'a pas été enregistré en PDF. Il sera effacé.', 'Nouveau bon'))) return;
   newBon();
 });
@@ -1229,13 +1262,16 @@ try { canShareFiles = !!navigator.canShare && navigator.canShare({ files: [new F
 const MAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const mailList = v => String(v || '').split(/[;,\s]+/).map(x => x.trim()).filter(x => MAIL_RE.test(x));
 const clientMails = () => mailList(S.client && S.client.mail).slice(0, 3);
+// téléphone : adresses copiées ensemble pour « À » (le menu de partage ne peut remplir aucun destinataire)
+const destMails = () => { const seen = new Set(); return [...clientMails(), chefMail()].filter(m => m && !seen.has(m.toLowerCase()) && seen.add(m.toLowerCase())); };
 function syncButtons() {
-  const c = clientMails();
+  const c = clientMails(), chef = chefMail(), d = destMails();
   $('#btnSave').classList.toggle('primary', !canShareFiles);
   $('#btnShare').hidden = !canShareFiles; $('#shareBox').hidden = !canShareFiles;
-  $('#adCli').hidden = !c.length; $('#adCliTxt').textContent = c.length ? `Contact client : ${c.join(', ')}` : '';
+  $('#adCli').hidden = !d.length; $('#adCliTxt').textContent = [c.length ? `Contact client : ${c.join(', ')}` : '', chef ? `Chef de service : ${chef}` : ''].filter(Boolean).join('\n');
   $('#shareHint').textContent = (IOS ? 'Le PDF est prêt. Sur iPhone, Mail ne reprend pas l\'objet : tape-le dans le mail. ' : 'Le PDF est prêt (l\'objet et le texte aussi, selon ton appli mail). ')
-    + (c.length ? 'L\'adresse du client est copiée quand tu touches « Envoyer avec ma messagerie » : colle-la dans « À », puis envoie.' : 'Ajoute le destinataire dans le mail, puis envoie.');
+    + (d.length > 1 ? 'Les adresses du client et de ton chef de service sont copiées quand tu touches « Envoyer avec ma messagerie » : colle-les dans « À », puis envoie.'
+      : c.length ? 'L\'adresse du client est copiée quand tu touches « Envoyer avec ma messagerie » : colle-la dans « À », puis envoie.' : 'Ajoute le destinataire dans le mail, puis envoie.');
 }
 const setBusy = b => { ['#btnSave', '#btnShare'].forEach(s => { $(s).disabled = b; }); };
 async function renderPreview() {
@@ -1262,6 +1298,7 @@ const getPdf = async () => { let b = null; if (pdfP) { try { b = await pdfP; } c
 /* ---------- Champs obligatoires : sans eux, pas d'aperçu ni de PDF ---------- */
 const filled = v => String(v == null ? '' : v).trim() !== '';
 const REQUIRED = [
+  { sel: '#stSvc', lab: 'Ton service (dans les Réglages)', ok: () => !!svc() },
   { sel: '#client-nom', lab: 'Adresse d\'intervention : client', ok: s => filled(s.client.nom) },
   { sel: '#client-contact', lab: 'Adresse d\'intervention : contact', ok: s => filled(s.client.contact) },
   { sel: '#client-mail', lab: 'Adresse d\'intervention : mail (adresse valide)', ok: s => mailList(s.client.mail).length > 0 },
@@ -1294,6 +1331,7 @@ function markMissing() {
   missing().forEach(r => { const el = $(r.sel), f = el && el.closest('.fld'); if (f) f.classList.add('miss'); });
 }
 function goTo(sel) {
+  if (sel === '#stSvc') { askService(); return; }
   const el = $(sel), box = el && (el.closest('.fld') || el); if (!box) return;
   box.scrollIntoView({ block: 'center', behavior: 'smooth' });
   if (/^(INPUT|TEXTAREA)$/.test(el.tagName)) { try { el.focus({ preventScroll: true }); } catch (e) {} }
@@ -1340,7 +1378,8 @@ function errText(e) {
   if (c === 'share') return `Le menu de partage ne s'est pas ouvert${e.orig ? ' (' + e.orig + ')' : ''}. Touche encore « Envoyer avec ma messagerie ». Si ça recommence, utilise « Enregistrer le PDF » et joins-le à ton mail.`;
   return 'L\'opération n\'a pas pu aboutir' + (c ? ` (${c})` : '') + '.';
 }
-function commit() {
+function commit(etat) {
+  S.etat = etat || (S.etat === 'envoye' ? 'envoye' : 'enregistre');
   if (!S.tarifsSnap && clients.tarifs) S.tarifsSnap = JSON.parse(JSON.stringify(clients.tarifs)); // prix en vigueur au moment du bon
   S.techNom = tech().techNom; S.savedSnap = core(S); store.set(KEY.draft, S);
   const prev = hist.find(h => h.id === S.id), entry = { ...JSON.parse(JSON.stringify(S)), savedAt: Date.now() };
@@ -1353,13 +1392,13 @@ function commit() {
 }
 function mailHref() {
   const to = $('#mailTo').value.trim().replace(/[\s?&#]/g, '');
-  const cc = clientMails().join(',').replace(/[\s?&#]/g, ''), p = mailParts();
+  const cc = destMails().filter(m => m.toLowerCase() !== to.toLowerCase()).join(',').replace(/[\s?&#]/g, ''), p = mailParts();
   return `mailto:${to}?${cc ? 'cc=' + cc + '&' : ''}subject=${encodeURIComponent(p.subject)}&body=${encodeURIComponent(p.body)}`;
 }
 function showAfter(kind) {
   const shared = kind === 'shared';
   $('#afterTitle').textContent = shared ? 'PDF transmis à ta messagerie' : 'PDF enregistré';
-  $('#afterText').textContent = shared ? 'Dans ton application mail, colle l\'adresse du client dans « À »' + (IOS ? ', tape l\'objet' : '') + ' puis touche Envoyer. Si tu es sorti sans envoyer, relance « Envoyer avec ma messagerie ».' : 'Joins le fichier à ton e-mail pour l\'envoyer.';
+  $('#afterText').textContent = shared ? 'Dans ton application mail, colle ' + (destMails().length > 1 ? 'les adresses copiées (client et chef de service)' : 'l\'adresse du client') + ' dans « À »' + (IOS ? ', tape l\'objet' : '') + ' puis touche Envoyer. Si tu es sorti sans envoyer, relance « Envoyer avec ma messagerie ».' : 'Joins le fichier à ton e-mail pour l\'envoyer.';
   $('#mailBox').hidden = shared;
   $('#mailTo').value = settings.email || ''; $('#mailLink').href = mailHref();
   $('#after').hidden = false; $('#btnFinish').hidden = false;
@@ -1391,17 +1430,17 @@ function shareNow() {
   if (!pdfBlob) { say('Le PDF se prépare, réessaie dans un instant.'); return; }
   say('');
   const p = mailParts();
-  const cm = clientMails(); if (cm.length) copyText(cm.join('; ')).then(ok => { if (ok) flashCopied($('#cpClient'), true); });
+  const dm = destMails(); if (dm.length) copyText(dm.join('; ')).then(ok => { if (ok) flashCopied($('#cpClient'), true); });
   let sp;
   try { sp = navigator.share({ files: [new File([pdfBlob], fileName(), { type: 'application/pdf' })], title: p.subject, text: p.body }); }
   catch (e) { say(errText(withCode(e, 'share'))); return; }
   // le bon est gardé dans « Bons enregistrés » tout de suite : certains téléphones rechargent l'appli au retour de la messagerie
   commit(); setBusy(true);
-  Promise.resolve(sp).then(() => showAfter('shared'), e => say(errText(withCode(e, e && e.name === 'AbortError' ? 'declined' : 'share'))))
+  Promise.resolve(sp).then(() => { commit('envoye'); showAfter('shared'); }, e => say(errText(withCode(e, e && e.name === 'AbortError' ? 'declined' : 'share'))))
     .then(() => setBusy(false));
 }
 $('#btnShare').addEventListener('click', shareNow);
-$('#cpClient').addEventListener('click', e => { const b = e.currentTarget; copyText(clientMails().join('; ')).then(ok => flashCopied(b, ok)); });
+$('#cpClient').addEventListener('click', e => { const b = e.currentTarget; copyText(destMails().join('; ')).then(ok => flashCopied(b, ok)); });
 $('#mailTo').addEventListener('input', () => { settings.email = $('#mailTo').value; saveSettings(); $('#mailLink').href = mailHref(); });
 $('#copyMail').addEventListener('click', () => {
   const v = $('#mailTo').value.trim(); if (!v) return;
@@ -1412,7 +1451,9 @@ $('#btnFinish').addEventListener('click', () => { $('#dlgPrev').close(); newBon(
 if (!S.sigTech && settings.sigTech) S.sigTech = settings.sigTech;
 buildIndex(); setupAC('client'); setupAC('fact');
 if (!S.num) S.num = computeNum(S);
+refreshBlankDate();
 toDOM(); sigT.sync(); sigC.sync(); updateClState(); syncButtons();
+if (!svc()) askService();
 if (settings.sigTech) shrinkSig(settings.sigTech).then(u => {
   if (u === settings.sigTech) return;
   if (S.sigTech === settings.sigTech) { const clean = !isDirty(); S.sigTech = u; if (clean) S.savedSnap = core(S); store.set(KEY.draft, S); }
@@ -1420,7 +1461,9 @@ if (settings.sigTech) shrinkSig(settings.sigTech).then(u => {
 });
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 const persist = () => { clearTimeout(saveT); store.set(KEY.draft, S); };
-document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) persist(); else refreshBlankDate(); });
+window.addEventListener('pageshow', refreshBlankDate); window.addEventListener('focus', refreshBlankDate);
+setInterval(refreshBlankDate, 60000); // appli restée ouverte plusieurs jours
 window.addEventListener('pagehide', persist); window.addEventListener('beforeunload', persist);
 })();
 </script>
